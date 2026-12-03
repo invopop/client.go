@@ -118,6 +118,24 @@ func TestSiloEntriesCreate(t *testing.T) {
 		assert.Equal(t, http.MethodPut, req.Method)
 		assert.Equal(t, "/silo/v1/entries/entry-1", req.URL.Path)
 	})
+
+	t.Run("asks silo to sign", func(t *testing.T) {
+		rec := newRecorder(http.StatusOK, `{"id":"entry-1"}`)
+		c := testClient(t, rec)
+
+		_, err := c.Silo().Entries().Create(ctx, &CreateSiloEntry{ID: testEntryID, Sign: true})
+		require.NoError(t, err)
+		assert.Contains(t, rec.lastBody(), `"sign":true`)
+	})
+
+	t.Run("leaves sign out by default", func(t *testing.T) {
+		rec := newRecorder(http.StatusOK, `{"id":"entry-1"}`)
+		c := testClient(t, rec)
+
+		_, err := c.Silo().Entries().Create(ctx, &CreateSiloEntry{ID: testEntryID})
+		require.NoError(t, err)
+		assert.NotContains(t, rec.lastBody(), `"sign"`)
+	})
 }
 
 func TestSiloEntriesUpdate(t *testing.T) {
@@ -135,6 +153,24 @@ func TestSiloEntriesUpdate(t *testing.T) {
 	assert.Equal(t, http.MethodPatch, req.Method)
 	assert.Equal(t, "/silo/v1/entries/entry-1", req.URL.Path)
 	assert.Contains(t, rec.lastBody(), `"content_type":"application/merge-patch+json"`)
+	assert.NotContains(t, rec.lastBody(), `"sign"`)
+}
+
+func TestSiloEntriesUpdateSign(t *testing.T) {
+	rec := newRecorder(http.StatusOK, `{"id":"entry-1"}`)
+	c := testClient(t, rec)
+
+	_, err := c.Silo().Entries().Update(context.Background(), &UpdateSiloEntry{
+		ID:          testEntryID,
+		ContentType: MIMEApplicationMergePatchJSON,
+		Data:        json.RawMessage(`{"head":{"stamps":[{"prv":"test-id","val":"1"}]}}`),
+		Sign:        true,
+	})
+	require.NoError(t, err)
+
+	req := rec.last()
+	assert.Equal(t, http.MethodPatch, req.Method)
+	assert.Contains(t, rec.lastBody(), `"sign":true`)
 }
 
 const testEnvelope = `{
