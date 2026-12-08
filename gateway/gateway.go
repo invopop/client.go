@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -151,8 +152,6 @@ func (gw *Client) startTaskWorker() {
 func (gw *Client) processTask(m *nats.Msg) {
 	gw.wg.Add(1)
 	defer gw.wg.Done()
-	ctx, cancel := context.WithTimeout(context.Background(), gw.timeout)
-	defer cancel()
 
 	// Handling the incoming data
 	t := new(Task)
@@ -160,6 +159,8 @@ func (gw *Client) processTask(m *nats.Msg) {
 	if err := proto.Unmarshal(m.Data, t); err != nil {
 		res = TaskError(fmt.Errorf("parsing incoming task: %w", err))
 	} else {
+		ctx, cancel := gw.taskContext(t)
+		defer cancel()
 		// Handle panics from task handler
 		func() {
 			defer func() {
@@ -200,6 +201,22 @@ func (gw *Client) processTask(m *nats.Msg) {
 	if err := gw.nc.Publish(m.Reply, data); err != nil {
 		log.Error().Str("task_id", t.Id).Err(err).Msg("unable to publish response")
 	}
+}
+
+// taskContext bounds a task by the deadline the gateway sent with it, so the
+// task stops when the gateway stops waiting for its result. Tasks without one
+// get the client's timeout.
+func (gw *Client) taskContext(t *Task) (context.Context, context.CancelFunc) {
+	if t.DeadlineTs > 0 {
+		return context.WithDeadline(context.Background(), unixTime(t.DeadlineTs))
+	}
+	return context.WithTimeout(context.Background(), gw.timeout)
+}
+
+// unixTime converts Unix seconds with a fractional part into a time.
+func unixTime(ts float64) time.Time {
+	sec, frac := math.Modf(ts)
+	return time.Unix(int64(sec), int64(frac*float64(time.Second)))
 }
 
 func prepareNATSClient(conf *natsconf.Config, name string) *nats.Conn {
