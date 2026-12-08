@@ -88,3 +88,34 @@ func TestStartValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskContext(t *testing.T) {
+	t.Run("uses the gateway's deadline", func(t *testing.T) {
+		gw := New(WithTaskTimeout(time.Minute))
+		deadline := time.Now().Add(2 * time.Minute).Truncate(time.Millisecond)
+		ctx, cancel := gw.taskContext(&Task{DeadlineTs: float64(deadline.UnixMilli()) / 1000})
+		defer cancel()
+		got, ok := ctx.Deadline()
+		require.True(t, ok)
+		assert.WithinDuration(t, deadline, got, time.Millisecond)
+	})
+	t.Run("falls back to the task timeout", func(t *testing.T) {
+		gw := New(WithTaskTimeout(30 * time.Second))
+		ctx, cancel := gw.taskContext(new(Task))
+		defer cancel()
+		got, ok := ctx.Deadline()
+		require.True(t, ok)
+		assert.WithinDuration(t, time.Now().Add(30*time.Second), got, time.Second)
+	})
+	t.Run("is already done when the deadline has passed", func(t *testing.T) {
+		gw := New()
+		ctx, cancel := gw.taskContext(&Task{DeadlineTs: float64(time.Now().Add(-time.Second).Unix())})
+		defer cancel()
+		assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+	})
+}
+
+func TestUnixTime(t *testing.T) {
+	assert.Equal(t, time.Unix(1796380792, 500_000_000), unixTime(1796380792.5))
+	assert.Equal(t, time.Unix(1796380792, 0), unixTime(1796380792))
+}

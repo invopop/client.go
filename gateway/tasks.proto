@@ -55,6 +55,12 @@ message Task {
 
   // Tracking timestamp, issued by the gateway service. Includes nano seconds.
   double ts = 8;
+
+  // Unix time, including fractions of a second, by which the provider should
+  // have replied. The gateway sets it from the action's queue timeout, less a
+  // margin so the reply arrives before the gateway stops waiting. Zero when
+  // the gateway does not set one.
+  double deadline_ts = 20;
 }
 
 // A Fault provides basic information about a previous step that KO'd.

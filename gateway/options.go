@@ -29,8 +29,9 @@ func WithConfig(conf Configuration) Option {
 	}
 }
 
-// WithTaskTimeout sets the amount of time to wait before cancelling a task.
-// The default time is 1 minute.
+// WithTaskTimeout sets the amount of time to wait before cancelling a task
+// that arrives without a deadline from the gateway. The default time is
+// 1 minute.
 func WithTaskTimeout(dur time.Duration) Option {
 	return func(gw *Client) {
 		gw.timeout = dur
